@@ -1,7 +1,7 @@
 from __future__ import annotations
 import uuid
 from app.db import 连接
-from app.services import 校验
+from app.services import 校验, 派发
 from app.services.时间 import 此刻
 
 
@@ -25,6 +25,7 @@ def 建事件(body: dict) -> dict:
             "INSERT INTO 事件(事件号,事件类型,端点键,载荷摘要,优先级,状态,入队时,更新时) VALUES (?,?,?,?,?,?,?,?)",
             (事件号, 类型, 端点键, 摘要, 优先级, "待投", t, t),
         )
+        派发.派发登记(conn, 事件号, 类型)
         conn.execute("INSERT INTO 操作留痕(时刻,操作,事件号,详情) VALUES (?,?,?,?)",
                      (t, "入队", 事件号, 类型))
         conn.commit()

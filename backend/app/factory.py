@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import Flask, jsonify, redirect, request, send_from_directory
 
 from app import seed
-from app.services import 会话, 入队, 投递, 死信, 重试, 互证, 端点, 夹具, 说明, 签名目录
+from app.services import 会话, 入队, 投递, 死信, 重试, 互证, 端点, 夹具, 说明, 签名目录, 订阅, 派发
 
 _STATIC = Path(__file__).resolve().parent / "static"
 
@@ -144,6 +144,53 @@ def create_app() -> Flask:
             return jsonify(端点.改启用(body["端点键"], bool(body.get("启用"))))
         except (KeyError, ValueError) as e:
             return jsonify({"错误": str(e)}), 400
+
+    @app.get("/api/订阅")
+    def api_订阅列表():
+        return jsonify(订阅.订阅列表())
+
+    @app.post("/api/订阅")
+    def api_订阅存():
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            return jsonify(订阅.存订阅(body))
+        except 订阅.版本冲突 as e:
+            return jsonify({"错误": str(e), "拒回刷": True}), 409
+        except ValueError as e:
+            return jsonify({"错误": str(e)}), 400
+
+    @app.post("/api/订阅/退订")
+    def api_订阅退():
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            return jsonify(订阅.退订(body["订阅号"], int(body.get("基版本", -1))))
+        except 订阅.版本冲突 as e:
+            return jsonify({"错误": str(e), "拒回刷": True}), 409
+        except (KeyError, ValueError) as e:
+            return jsonify({"错误": str(e)}), 400
+
+    @app.post("/api/订阅/灌夹具/<name>")
+    def api_订阅灌夹具(name):
+        try:
+            体 = 夹具.读取(name)
+            out = [订阅.存订阅({**s, "基版本": 订阅.当前版本()}) for s in 体.get("订阅", [])]
+            return jsonify({"订阅": out, "版本": 订阅.当前版本()})
+        except FileNotFoundError:
+            return jsonify({"错误": name}), 404
+        except ValueError as e:
+            return jsonify({"错误": str(e)}), 400
+
+    @app.get("/api/前缀树账册")
+    def api_前缀树账册():
+        return jsonify({"账册": 订阅.账册列表()})
+
+    @app.get("/api/派发")
+    def api_派发列表():
+        return jsonify(派发.派发列表())
+
+    @app.post("/api/派发/对账")
+    def api_派发对账():
+        return jsonify(派发.对账())
 
     @app.get("/api/互证")
     def api_互证列表():

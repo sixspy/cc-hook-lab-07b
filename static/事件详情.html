@@ -13,8 +13,10 @@
     <nav>
       <a href="/">投递台</a>
       <a href="/端点名册.html">端点名册</a>
+      <a href="/订阅名录.html">订阅名录</a>
       <a href="/事件队列.html">事件队列</a>
       <a href="/投递流水.html">投递流水</a>
+      <a href="/派发流水.html">派发流水</a>
       <a href="/死信匣.html">死信匣</a>
       <a href="/签名规.html">签名规</a>
       <a href="/投递互证.html">投递互证</a>
@@ -33,6 +35,10 @@
   <button class="按钮" type="button" id="查">查询</button>
   <pre id="出" class="说明"></pre>
 </section>
+<section class="卷">
+  <p class="说明">这条事件进了谁：派发流水写明命中的前缀与端点（窄前缀独占，宽前缀未吞）。</p>
+  <div class="表绕"><table><thead><tr><th>派记号</th><th>端点键</th><th>命中前缀</th><th>落选宽前缀</th><th>决定</th></tr></thead><tbody id="派发表"></tbody></table></div>
+</section>
 
   </main>
 
@@ -40,7 +46,12 @@
 document.getElementById('查').onclick = async () => {
   try {
     const id = document.getElementById('事件号').value;
-    document.getElementById('出').textContent = JSON.stringify(await 投递台.getJSON('/api/事件/'+encodeURIComponent(id)), null, 2);
+    const d = await 投递台.getJSON('/api/事件/'+encodeURIComponent(id));
+    document.getElementById('出').textContent = JSON.stringify(d, null, 2);
+    const tb = document.getElementById('派发表'); tb.innerHTML='';
+    for (const p of (d.派发 || [])) {
+      tb.appendChild(投递台.行('<td>'+投递台.安全文本(p.派记号)+'</td><td>'+投递台.安全文本(p.端点键)+'</td><td>'+投递台.安全文本(p.命中前缀)+'</td><td>'+投递台.安全文本(p.落选宽前缀)+'</td><td>'+投递台.安全文本(p.决定)+'</td>'));
+    }
   } catch (e) { document.getElementById('出').textContent = e.message; }
 };
 </script>

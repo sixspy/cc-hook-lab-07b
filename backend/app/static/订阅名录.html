@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>订阅名录 · 投递台</title>
+  <link rel="stylesheet" href="/styles.css"/>
+  <script src="/common.js"></script>
+</head>
+<body>
+<header class="顶栏">
+    <div class="牌">投递台</div>
+    <nav>
+      <a href="/">投递台</a>
+      <a href="/端点名册.html">端点名册</a>
+      <a href="/订阅名录.html" class="亮">订阅名录</a>
+      <a href="/事件队列.html">事件队列</a>
+      <a href="/投递流水.html">投递流水</a>
+      <a href="/派发流水.html">派发流水</a>
+      <a href="/死信匣.html">死信匣</a>
+      <a href="/签名规.html">签名规</a>
+      <a href="/投递互证.html">投递互证</a>
+      <a href="/事件详情.html">事件详情</a>
+    </nav>
+    <button class="按钮 次" type="button" onclick="fetch('/api/登出',{method:'POST'}).then(()=>location.href='/login')">退出</button>
+  </header>
+  <main class="主区">
+    <header class="页头">
+      <h1>订阅名录</h1>
+      <p>订阅只认主题前缀 · 窄前缀独占，宽前缀未吞 · 前缀树入审计账册，存订带基版本，落后拒回刷</p>
+    </header>
+
+<section class="卷">
+  <label>端点键</label><input id="端点键" placeholder="ep-billing"/>
+  <label>主题前缀</label><input id="主题前缀" placeholder="例如 订单.已付"/>
+  <label>基版本</label><input id="基版本" readonly/>
+  <p class="消息" id="消息"></p>
+  <button class="按钮" type="button" id="存订">存订阅</button>
+  <button class="按钮 次" type="button" id="灌夹具">灌庚号夹具</button>
+  <button class="按钮 次" type="button" id="刷新">刷新版本</button>
+</section>
+<section class="卷">
+  <p class="说明">窄前缀独占：同一事件只进最长命中前缀的订阅；宽前缀未吞窄前缀的事件。命中数按订阅分开记，不被宽前缀冲掉。</p>
+  <div class="表绕"><table><thead><tr><th>订阅号</th><th>端点键</th><th>主题前缀</th><th>命中数</th><th>创建时</th><th>操作</th></tr></thead><tbody id="表"></tbody></table></div>
+</section>
+<section class="卷">
+  <p class="说明">前缀树审计账册：每次存/退订阅的当时前缀树快照。</p>
+  <div class="表绕"><table><thead><tr><th>版本</th><th>时刻</th><th>操作</th><th>详情</th><th>快照</th></tr></thead><tbody id="账册表"></tbody></table></div>
+</section>
+
+  </main>
+
+<script>
+let 当前版本 = 0;
+async function 刷表() {
+  const data = await 投递台.getJSON('/api/订阅');
+  当前版本 = data.版本;
+  document.getElementById('基版本').value = 当前版本;
+  const tb = document.getElementById('表'); tb.innerHTML='';
+  for (const r of data.订阅) {
+    const tr = 投递台.行('<td>'+投递台.安全文本(r.订阅号)+'</td><td>'+投递台.安全文本(r.端点键)+'</td><td>'+投递台.安全文本(r.主题前缀)+'</td><td>'+投递台.安全文本(r.命中数)+'</td><td>'+投递台.安全文本(r.创建时)+'</td><td></td>');
+    const btn = document.createElement('button'); btn.className='按钮 次'; btn.type='button'; btn.textContent='退订';
+    btn.onclick = async () => {
+      try { await 投递台.postJSON('/api/订阅/退订', {订阅号: r.订阅号, 基版本: 当前版本}); await 刷全部(); }
+      catch (e) { document.getElementById('消息').textContent = e.message; await 刷全部(); }
+    };
+    tr.children[5].appendChild(btn); tb.appendChild(tr);
+  }
+}
+async function 刷账册() {
+  const data = await 投递台.getJSON('/api/前缀树账册');
+  const tb = document.getElementById('账册表'); tb.innerHTML='';
+  for (const r of data.账册) {
+    tb.appendChild(投递台.行('<td>v'+投递台.安全文本(r.编号)+'</td><td>'+投递台.安全文本(r.时刻)+'</td><td>'+投递台.安全文本(r.操作)+'</td><td>'+投递台.安全文本(r.详情)+'</td><td>'+投递台.安全文本(r.版本快照)+'</td>'));
+  }
+}
+async function 刷全部() { await 刷表(); await 刷账册(); }
+document.getElementById('存订').onclick = async () => {
+  const 消息 = document.getElementById('消息');
+  try {
+    const rep = await 投递台.postJSON('/api/订阅', {
+      端点键: document.getElementById('端点键').value,
+      主题前缀: document.getElementById('主题前缀').value,
+      基版本: 当前版本,
+    });
+    消息.textContent = '已存 ' + rep.订阅号 + ' → v' + rep.版本;
+    await 刷全部();
+  } catch (e) { 消息.textContent = e.message; await 刷全部(); }
+};
+document.getElementById('灌夹具').onclick = async () => {
+  const 消息 = document.getElementById('消息');
+  try {
+    const rep = await 投递台.postJSON('/api/订阅/灌夹具/庚号-宽窄前缀样例', {});
+    消息.textContent = '夹具已灌 ' + rep.订阅.length + ' 条 → v' + rep.版本;
+    await 刷全部();
+  } catch (e) { 消息.textContent = e.message; await 刷全部(); }
+};
+document.getElementById('刷新').onclick = 刷全部;
+刷全部();
+</script>
+
+</body>
+</html>

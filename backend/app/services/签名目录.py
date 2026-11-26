@@ -52,7 +52,13 @@ def 概览() -> dict:
 def 事件列表() -> list:
     conn = 连接()
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM 事件 ORDER BY 入队时 DESC").fetchall()]
+        rows = [dict(r) for r in conn.execute("SELECT * FROM 事件 ORDER BY 入队时 DESC").fetchall()]
+        派: dict[str, list] = {}
+        for p in conn.execute("SELECT 事件号,端点键,命中前缀 FROM 派发流水").fetchall():
+            派.setdefault(p["事件号"], []).append(f"{p['命中前缀']}→{p['端点键']}")
+        for r in rows:
+            r["去向"] = "；".join(派.get(r["事件号"], []))
+        return rows
     finally:
         conn.close()
 
@@ -66,6 +72,9 @@ def 事件一条(事件号: str) -> dict | None:
         d = dict(row)
         d["尝试"] = [dict(x) for x in conn.execute(
             "SELECT * FROM 投递尝试 WHERE 事件号=? ORDER BY 投递时 DESC", (事件号,)
+        ).fetchall()]
+        d["派发"] = [dict(x) for x in conn.execute(
+            "SELECT * FROM 派发流水 WHERE 事件号=? ORDER BY 时刻,派记号", (事件号,)
         ).fetchall()]
         dl = conn.execute("SELECT * FROM 死信 WHERE 事件号=?", (事件号,)).fetchone()
         d["死信"] = dict(dl) if dl else None
@@ -95,7 +104,15 @@ def 死信列表() -> list:
 def 端点列表() -> list:
     conn = 连接()
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM 投递端点 ORDER BY 端点键").fetchall()]
+        eps = [dict(r) for r in conn.execute("SELECT * FROM 投递端点 ORDER BY 端点键").fetchall()]
+        subs = [dict(r) for r in conn.execute(
+            "SELECT 订阅号,端点键,主题前缀 FROM 订阅 ORDER BY 主题前缀").fetchall()]
+        派 = [dict(r) for r in conn.execute(
+            "SELECT 端点键,事件号,命中前缀 FROM 派发流水 ORDER BY 时刻 DESC,派记号 DESC").fetchall()]
+        for ep in eps:
+            ep["订阅"] = [s for s in subs if s["端点键"] == ep["端点键"]]
+            ep["进件"] = [p for p in 派 if p["端点键"] == ep["端点键"]][:20]
+        return eps
     finally:
         conn.close()
 

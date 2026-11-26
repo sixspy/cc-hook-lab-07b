@@ -68,6 +68,41 @@ CREATE TABLE IF NOT EXISTS 操作留痕 (
   事件号 TEXT NOT NULL DEFAULT '',
   详情 TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS 订阅 (
+  订阅号 TEXT PRIMARY KEY,
+  端点键 TEXT NOT NULL,
+  主题前缀 TEXT NOT NULL,
+  启用 INTEGER NOT NULL DEFAULT 1,
+  创建时 TEXT NOT NULL,
+  更新时 TEXT NOT NULL,
+  UNIQUE(端点键, 主题前缀),
+  FOREIGN KEY (端点键) REFERENCES 投递端点(端点键)
+);
+CREATE TABLE IF NOT EXISTS 前缀树账册 (
+  编号 INTEGER PRIMARY KEY AUTOINCREMENT,
+  时刻 TEXT NOT NULL,
+  操作 TEXT NOT NULL,
+  订阅号 TEXT NOT NULL DEFAULT '',
+  版本快照 TEXT NOT NULL DEFAULT '',
+  详情 TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS 前缀树版本 (
+  键 TEXT PRIMARY KEY,
+  版本 INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS 派发流水 (
+  派记号 TEXT PRIMARY KEY,
+  事件号 TEXT NOT NULL,
+  事件类型 TEXT NOT NULL,
+  端点键 TEXT NOT NULL,
+  订阅号 TEXT NOT NULL DEFAULT '',
+  命中前缀 TEXT NOT NULL DEFAULT '',
+  落选宽前缀 TEXT NOT NULL DEFAULT '',
+  树版本 INTEGER NOT NULL DEFAULT 0,
+  决定 TEXT NOT NULL DEFAULT '',
+  时刻 TEXT NOT NULL,
+  FOREIGN KEY (事件号) REFERENCES 事件(事件号)
+);
 """
 
 
@@ -89,6 +124,8 @@ def 初始化库() -> None:
             "超时秒": "5",
         }.items():
             conn.execute("INSERT INTO 签名规(键,值) VALUES (?,?)", (k, v))
+    if conn.execute("SELECT COUNT(*) AS c FROM 前缀树版本").fetchone()["c"] == 0:
+        conn.execute("INSERT INTO 前缀树版本(键,版本) VALUES ('当前',0)")
     if conn.execute("SELECT COUNT(*) AS c FROM 投递端点").fetchone()["c"] == 0:
         for row in [
             ("ep-billing", "账单回调", "https://example.local/hooks/billing", "v1", 1, "账务"),
